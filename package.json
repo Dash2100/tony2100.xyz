@@ -1,0 +1,34 @@
+{
+  "name": "tony2100",
+  "version": "1.0.0",
+  "private": true,
+  "description": "tony2100.xyz — public site + admin, deployed on Cloudflare Workers",
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "dev:web": "npm run dev -w @tony2100/web",
+    "dev:admin": "npm run dev -w @tony2100/admin",
+    "build": "npm run build -w @tony2100/web && npm run build -w @tony2100/admin",
+    "deploy": "npm run deploy -w @tony2100/web && npm run deploy -w @tony2100/admin",
+    "deploy:web": "npm run deploy -w @tony2100/web",
+    "deploy:admin": "npm run deploy -w @tony2100/admin",
+    "test": "npm test -w @tony2100/shared -w @tony2100/admin",
+    "cf:setup": "node scripts/setup.mjs",
+    "db:migrate:local": "wrangler d1 migrations apply DB --local --persist-to .wrangler/state -c apps/admin/wrangler.jsonc",
+    "db:migrate:remote": "wrangler d1 migrations apply DB --remote -c apps/admin/wrangler.jsonc",
+    "seed:local": "npm run db:migrate:local && node scripts/seed.mjs --local",
+    "seed:remote": "npm run db:migrate:remote && node scripts/seed.mjs --remote",
+    "export": "node scripts/export.mjs"
+  },
+  "devDependencies": {
+    "gray-matter": "^4.0.3",
+    "wrangler": "^4.136.3"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

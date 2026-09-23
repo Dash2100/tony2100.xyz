@@ -1,11 +1,13 @@
-/** Markdown → HTML for the live preview, matching the blog's renderer.
-    Custom blocks (poll/callout/youtube/rating) mirror blog_vite/vite.config.js
-    — keep the two in sync. */
-import { Marked } from 'marked';
-import { markedHighlight } from 'marked-highlight';
-import hljs from 'highlight.js';
+/**
+ * Custom blocks (poll / callout / youtube / rating / …).
+ *
+ * Authored as fenced code blocks (```poll …) and replaced with widget HTML
+ * BEFORE marked runs. This is the single implementation shared by the admin
+ * worker (render on save), the admin live preview and the seed script, so the
+ * preview is always exactly what readers get.
+ */
 
-const escHtml = (s) =>
+export const escHtml = (s) =>
   String(s)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
@@ -19,11 +21,12 @@ const simpleHash = (s) => {
 };
 
 /** allow-list URL schemes — blocks javascript:/data:/vbscript: injection */
-const safeUrl = (u) => {
+export const safeUrl = (u) => {
   const s = String(u || '').trim();
   return /^(https?:\/\/|mailto:|\/|\.\/|\.\.\/|#)/i.test(s) ? s : '#';
 };
 
+/** `key: value` lines up to the first blank line; the rest becomes `_body`. */
 function parseBlockMeta(text) {
   const meta = {};
   const lines = String(text).replace(/\r/g, '').split('\n');
@@ -89,7 +92,7 @@ const parseLinesLoose = (text) =>
       return i === -1 ? [l, ''] : [l.slice(0, i).trim(), l.slice(i + 1).trim()];
     });
 
-function renderCustomBlock(lang, text) {
+export function renderCustomBlock(lang, text) {
   if (lang === 'poll') {
     const m = parseBlockMeta(text);
     const q = m.question || '投票';
@@ -210,6 +213,7 @@ function renderCustomBlock(lang, text) {
     const m = parseBlockMeta(text);
     const diff = daysFromToday(m.date || '');
     if (diff === null) return null;
+    // rendered on save, corrected live in the reader's browser
     const num = diff === 0 ? '今天' : Math.abs(diff);
     const unit = diff === 0 ? '' : diff > 0 ? '天後' : '天前';
     return (
@@ -224,8 +228,8 @@ function renderCustomBlock(lang, text) {
     if (!m.before || !m.after) return null;
     return (
       `<div class="md-compare">` +
-      `<img class="md-compare-before" src="${escHtml(m.before)}" alt="before" loading="lazy">` +
-      `<img class="md-compare-after" src="${escHtml(m.after)}" alt="after" loading="lazy">` +
+      `<img class="md-compare-before" src="${escHtml(safeUrl(m.before))}" alt="before" loading="lazy">` +
+      `<img class="md-compare-after" src="${escHtml(safeUrl(m.after))}" alt="after" loading="lazy">` +
       `<span class="md-compare-divider"></span>` +
       `<input type="range" class="md-compare-range" min="0" max="100" value="50" aria-label="前後對比滑桿">` +
       `</div>`
@@ -331,7 +335,8 @@ function renderCustomBlock(lang, text) {
   return null;
 }
 
-function extractCustomBlocks(md) {
+/** Replace every custom fenced block with its widget HTML (unknown/invalid ones stay as code). */
+export function extractCustomBlocks(md) {
   return md.replace(
     /```(poll|callout|youtube|rating|timeline|quote|linkcard|progress|countdown|compare|steps|faq|spec|keys|file|map|audio)[ \t]*\n([\s\S]*?)```/g,
     (all, lang, body) => {
@@ -339,42 +344,4 @@ function extractCustomBlocks(md) {
       return html ? `\n\n${html}\n\n` : all;
     }
   );
-}
-
-const marked = new Marked(
-  markedHighlight({
-    langPrefix: 'hljs language-',
-    highlight(code, lang) {
-      const language = hljs.getLanguage(lang) ? lang : 'plaintext';
-      try {
-        return hljs.highlight(code, { language }).value;
-      } catch {
-        return hljs.highlight(code, { language: 'plaintext' }).value;
-      }
-    },
-  })
-);
-
-marked.use({
-  gfm: true,
-  breaks: false,
-  renderer: {
-    heading({ tokens, depth }) {
-      const inner = this.parser.parseInline(tokens);
-      return `<h${depth} class="md-h md-h${depth}">${inner}</h${depth}>\n`;
-    },
-    image({ href, title, text }) {
-      const t = title ? ` title="${escHtml(title)}"` : '';
-      return `<img class="md-img" src="${escHtml(safeUrl(href))}" alt="${escHtml(text || '')}"${t} loading="lazy">`;
-    },
-    link({ href, title, tokens }) {
-      const inner = this.parser.parseInline(tokens);
-      const t = title ? ` title="${escHtml(title)}"` : '';
-      return `<a class="md-a" href="${escHtml(safeUrl(href))}"${t} target="_blank" rel="noopener noreferrer">${inner}</a>`;
-    },
-  },
-});
-
-export function renderMd(src) {
-  return marked.parse(extractCustomBlocks(src || ''));
 }
