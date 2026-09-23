@@ -1,14 +1,19 @@
 import { Link } from 'react-router-dom';
 import { TagItem, TagIcon } from './Tags.jsx';
+import { prefetchPost } from '../data.js';
 
 /**
  * Post card used on the home grid and the post list. It's a router <Link>, so
- * clicking it transitions to the article in place (no full page reload).
+ * clicking it transitions to the article in place (no full page reload); the
+ * article body is prefetched on hover / touch so it's usually ready on click.
  */
 export default function PostCard({ post }) {
   return (
     <Link
       to={`/post/${post.slug}`}
+      onMouseEnter={() => prefetchPost(post.slug)}
+      onFocus={() => prefetchPost(post.slug)}
+      onTouchStart={() => prefetchPost(post.slug)}
       data-testid="post-card"
       className="w-full h-full xl:h-auto bg-[var(--card)] border border-[var(--ink)]/20 shadow-inner rounded-3xl md:rounded-[35px] gap-3 sm:gap-4 p-3.5 sm:p-5 md:p-6 xl:py-8 xl:px-9 flex flex-col xl:flex-row justify-between group cursor-pointer hover:bg-[var(--card-hover)] transition-colors duration-300"
     >

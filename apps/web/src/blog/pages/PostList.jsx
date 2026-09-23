@@ -3,8 +3,9 @@ import { useSearchParams } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import Page from '../components/Page.jsx';
 import PostCard from '../components/PostCard.jsx';
+import Status from '../components/Status.jsx';
 import useSeo from '../seo.js';
-import { posts, getAllTags, filterByTag } from '../posts.js';
+import { usePosts, failed, retryPosts, getAllTags, filterByTag } from '../data.js';
 
 // Per-card entrance: same fade-in-up language as `.page-onload` (2rem rise,
 // ease-out), but each card is staggered individually so the list "cascades".
@@ -30,8 +31,9 @@ const listVariants = {
 export default function PostList() {
   const [params, setParams] = useSearchParams();
   const active = params.get('tag') || 'all';
-  const tags = getAllTags();
-  const filtered = filterByTag(active);
+  const posts = usePosts();
+  const tags = posts ? getAllTags(posts) : [];
+  const filtered = posts ? filterByTag(posts, active) : [];
   useSeo({
     title: active === 'all' ? '文章列表' : `${active} 相關文章`,
     description: 'Tony2100 的所有文章：技術筆記、生活紀錄與隨筆。',
@@ -80,11 +82,13 @@ export default function PostList() {
       </div>
 
       <div className="flex flex-wrap justify-center gap-2 md:gap-3">
-        <Pill label="全部" tag="all" count={posts.length} />
+        <Pill label="全部" tag="all" count={posts ? posts.length : null} />
         {tags.map(({ tag, count }) => <Pill key={tag} label={tag} tag={tag} count={count} />)}
       </div>
 
-      <AnimatePresence mode="wait">
+      {!posts && <Status error={failed('posts')} onRetry={retryPosts} />}
+
+      {posts && <AnimatePresence mode="wait">
         <motion.div key={active}
           variants={listVariants} initial="hidden" animate="show" exit="exit"
           className="no-onload flex flex-col gap-4 sm:gap-5">
@@ -101,7 +105,7 @@ export default function PostList() {
               </motion.p>
             )}
         </motion.div>
-      </AnimatePresence>
+      </AnimatePresence>}
     </Page>
   );
 }

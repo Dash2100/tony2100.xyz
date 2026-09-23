@@ -1,5 +1,6 @@
 import { NavLink } from 'react-router-dom';
 import { setScrollIntent } from '../scrollIntent.js';
+import { site } from '../data.js';
 
 const desktop = ({ isActive }) =>
   `nav-link flex items-center justify-center p-2 rounded-full transition-all ease-in-out duration-200 ${isActive ? 'nav-active' : ''}`;
@@ -7,7 +8,7 @@ const desktop = ({ isActive }) =>
 const mobile = ({ isActive }) =>
   `nav-link flex flex-col items-center justify-center p-3 rounded-full transition-all ease-in-out duration-200 ${isActive ? 'nav-active' : ''}`;
 
-const SITE_URL = 'https://tony2100.xyz';
+const SITE_URL = site.about;
 
 // Section switches from the side nav play the same animation every time,
 // independent of scroll position (instant scroll reset, masked by the fade).

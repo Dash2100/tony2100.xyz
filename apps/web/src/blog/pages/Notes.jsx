@@ -1,13 +1,15 @@
 import Page from '../components/Page.jsx';
 import MdContent from '../components/MdContent.jsx';
+import Status from '../components/Status.jsx';
 import useSeo from '../seo.js';
-import { notes } from '../notes.js';
+import { useNotes, failed, retryNotes } from '../data.js';
 
 /**
  * Notes are quick, title-less jottings shown newest-first: just the content,
  * with the date tucked into the bottom-right corner of each card.
  */
 export default function Notes() {
+  const notes = useNotes();
   useSeo({
     title: '筆記',
     description: '那些不夠長到寫成一篇文章，卻又想記下來的事——Tony2100 的隨手筆記。',
@@ -31,7 +33,8 @@ export default function Notes() {
       </div>
 
       <div className="flex flex-col gap-4 sm:gap-5">
-        {notes.length ? notes.map((n) => (
+        {!notes && <Status error={failed('notes')} onRetry={retryNotes} />}
+        {notes && (notes.length ? notes.map((n) => (
           <article key={n.slug}
             className="w-full bg-[var(--card)] border border-[var(--ink)]/20 shadow-inner rounded-3xl md:rounded-[35px] p-5 sm:p-6 md:p-8 flex flex-col gap-3">
             <MdContent html={n.html} className="select-text note-content" />
@@ -42,7 +45,7 @@ export default function Notes() {
               </span>
             </div>
           </article>
-        )) : <p className="text-[var(--ink)] noto-font text-center py-10">目前還沒有筆記。</p>}
+        )) : <p className="text-[var(--ink)] noto-font text-center py-10">目前還沒有筆記。</p>)}
       </div>
     </Page>
   );

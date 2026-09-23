@@ -4,10 +4,11 @@ import { useParams, useNavigate, Link } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import Page from '../components/Page.jsx';
 import MdContent from '../components/MdContent.jsx';
+import Status from '../components/Status.jsx';
 import useScrollSpy from '../hooks/useScrollSpy.js';
 import useSeo from '../seo.js';
 import { lockScroll, unlockScroll } from '../scrollLock.js';
-import { getPostBySlug } from '../posts.js';
+import { usePost } from '../data.js';
 
 /** Shared TOC link list (desktop sidebar + mobile sheet). */
 function TocLinks({ toc, activeId, onClick }) {
@@ -28,7 +29,7 @@ function TocLinks({ toc, activeId, onClick }) {
 export default function Article() {
   const { slug } = useParams();
   const navigate = useNavigate();
-  const post = getPostBySlug(slug);
+  const { status, post, retry } = usePost(slug);
   const ids = post ? post.toc.map((t) => t.id) : [];
   const [activeId, activate] = useScrollSpy(ids);
   const [tocOpen, setTocOpen] = useState(false);
@@ -42,7 +43,9 @@ export default function Article() {
           image: post.cover,
           type: 'article',
         }
-      : { title: '找不到這篇文章', path: '/posts' }
+      : status === 'missing'
+        ? { title: '找不到這篇文章', path: `/post/${slug}`, noindex: true }
+        : { path: `/post/${slug}` }
   );
 
   // Idempotent lock ownership for the mobile sheet: onTocClick unlocks
@@ -73,6 +76,15 @@ export default function Article() {
       window.removeEventListener('keydown', onKey);
     };
   }, [tocOpen]);
+
+  if (status === 'loading' || status === 'error') {
+    return (
+      <Page className="w-full items-center px-4 py-6 sm:p-8 lg:p-16 max-w-325 mx-auto flex flex-col gap-5 md:gap-8">
+        <div className="onload-heavy relative w-full h-52 md:h-67.5 rounded-3xl md:rounded-[35px] bg-[var(--card-2)] shadow-inner mt-1 md:mt-0" />
+        <Status error={status === 'error'} onRetry={retry} />
+      </Page>
+    );
+  }
 
   if (!post) {
     return (

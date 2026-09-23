@@ -1,5 +1,4 @@
-import './input.css';
-import { initNavbarIcons } from './icons.js';
+import './style.css';
 
 const texts = [
     "每個成功的男人背後，都有一條脊椎",
@@ -148,7 +147,6 @@ function addClickAnimation(element) {
 document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('typewriter').textContent = '';
     typeWriter();
-    initNavbarIcons();
 
     // Add click animation to all clickable cards
     const clickableCards = document.querySelectorAll('.clickable-card');

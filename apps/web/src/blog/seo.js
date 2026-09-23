@@ -1,24 +1,13 @@
 import { useEffect } from 'react';
+import { DEFAULT_DESC, BASE_KEYWORDS, HOME_COVER, fullTitle, canonicalPath } from '@tony2100/shared/site';
+import { site } from './data.js';
 
 /**
- * Runtime SEO for client-side navigations. Crawlers get the prerendered
- * static shells (see the seo-prerender plugin in vite.config.js); this hook
- * keeps title / description / canonical / OG in sync as the user navigates,
- * so copied links and social shares always carry the right metadata.
+ * Runtime SEO for client-side navigations. Crawlers get per-page shells from
+ * the worker (apps/web/worker/html.js); this hook keeps title / description /
+ * canonical / OG in sync as the user navigates, so copied links and social
+ * shares always carry the right metadata.
  */
-const SITE = 'https://blog.tony2100.xyz';
-const SITE_NAME = "Tony2100's Life Log";
-const DEFAULT_DESC =
-  'Tony2100（tony2100）的個人部落格：生活紀錄、技術筆記、前端開發心得。';
-const BASE_KEYWORDS = [
-  'tony2100',
-  'Tony2100',
-  "Tony2100's Life Log",
-  '部落格',
-  '技術筆記',
-  '生活紀錄',
-];
-
 function upsert(selector, create, content) {
   let el = document.head.querySelector(selector);
   if (!el) {
@@ -49,29 +38,27 @@ export default function useSeo({
   keywords = [],
   image,
   type = 'website',
+  noindex = false,
 } = {}) {
   const kw = keywords.join('|');
   useEffect(() => {
-    const fullTitle = title ? `${title}｜${SITE_NAME}` : `${SITE_NAME}｜生活紀錄與技術筆記`;
+    const pageTitle = fullTitle(title);
     const desc = description || DEFAULT_DESC;
-    // trailing-slash canonical, matching the prerendered shells + sitemap
-    const normPath = path === '/' ? '/' : path.replace(/\/?$/, '/');
-    const url = SITE + normPath;
-    const img = image
-      ? image.startsWith('http')
-        ? image
-        : SITE + image
-      : `${SITE}/imgs/home-cover.png`;
+    // trailing-slash canonical, matching the worker's shells + sitemap
+    const url = site.origin + canonicalPath(path);
+    const src = image || HOME_COVER;
+    const img = src.startsWith('http') ? src : site.origin + src;
 
-    document.title = fullTitle;
+    document.title = pageTitle;
     byName('description', desc);
     byName('keywords', [...keywords, ...BASE_KEYWORDS].join(', '));
-    byProp('og:title', fullTitle);
+    byName('robots', noindex ? 'noindex' : 'index, follow');
+    byProp('og:title', pageTitle);
     byProp('og:description', desc);
     byProp('og:url', url);
     byProp('og:image', img);
     byProp('og:type', type);
-    byName('twitter:title', fullTitle);
+    byName('twitter:title', pageTitle);
     byName('twitter:description', desc);
     byName('twitter:image', img);
 
@@ -83,5 +70,5 @@ export default function useSeo({
     }
     canonical.setAttribute('href', url);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [title, description, path, image, type, kw]);
+  }, [title, description, path, image, type, noindex, kw]);
 }

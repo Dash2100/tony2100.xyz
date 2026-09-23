@@ -6,8 +6,10 @@
  * labelled social buttons, tight centred legal lines.
  * Desktop (sm+): identity left / icon buttons right, divider, split legal.
  */
+import { site } from '../data.js';
+
 const SOCIALS = [
-  { icon: 'world', label: '個人網站', short: '網站', href: 'https://tony2100.xyz' },
+  { icon: 'world', label: '個人網站', short: '網站', href: site.about },
   { icon: 'github', label: 'GitHub', short: 'GitHub', href: 'https://github.com/Dash2100' },
   { icon: 'mail', label: 'Email', short: 'Email', href: 'mailto:tony@todev.me' },
 ];

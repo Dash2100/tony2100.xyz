@@ -6,6 +6,7 @@ import Home from './pages/Home.jsx';
 import PostList from './pages/PostList.jsx';
 import Notes from './pages/Notes.jsx';
 import Article from './pages/Article.jsx';
+import NotFound from './pages/NotFound.jsx';
 import { peekScrollIntent, setScrollIntent } from './scrollIntent.js';
 
 /**
@@ -114,7 +115,7 @@ function AnimatedRoutes() {
         <Route path="/posts" element={<PostList />} />
         <Route path="/notes" element={<Notes />} />
         <Route path="/post/:slug" element={<Article />} />
-        <Route path="*" element={<Home />} />
+        <Route path="*" element={<NotFound />} />
       </Routes>
     </AnimatePresence>
   );

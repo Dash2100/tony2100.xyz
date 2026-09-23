@@ -1,9 +1,10 @@
 import { Link } from 'react-router-dom';
 import Page from '../components/Page.jsx';
 import PostCard from '../components/PostCard.jsx';
+import Status from '../components/Status.jsx';
 import useTypewriter from '../hooks/useTypewriter.js';
 import useSeo from '../seo.js';
-import { posts, getFeatured, getAllTags } from '../posts.js';
+import { usePosts, failed, retryPosts, prefetchPost, getFeatured, getAllTags } from '../data.js';
 
 const TYPE_TEXTS = [
   '每個成功的男人背後，都有一條脊椎',
@@ -26,8 +27,9 @@ const TYPE_TEXTS = [
 
 export default function Home() {
   const typed = useTypewriter(TYPE_TEXTS);
-  const featured = getFeatured(3);
-  const tags = getAllTags();
+  const posts = usePosts();
+  const featured = posts ? getFeatured(posts, 3) : [];
+  const tags = posts ? getAllTags(posts) : [];
   useSeo({ path: '/', keywords: tags.map((t) => t.tag) });
 
   return (
@@ -51,7 +53,9 @@ export default function Home() {
       {/* Posts + sidebar */}
       <div className="w-full flex xl:flex-row flex-col gap-5 md:gap-6 relative items-start">
         <div className="xl:flex-1 min-w-0 w-full grid grid-cols-1 sm:grid-cols-2 xl:flex xl:flex-col gap-4 sm:gap-5">
-          {posts.map((p) => <PostCard key={p.slug} post={p} />)}
+          {posts
+            ? posts.map((p) => <PostCard key={p.slug} post={p} />)
+            : <div className="sm:col-span-2"><Status error={failed('posts')} onRetry={retryPosts} /></div>}
         </div>
 
         <div className="flex flex-col gap-6 sticky top-4 self-start w-full xl:w-75 z-20 h-fit shrink-0">
@@ -64,6 +68,8 @@ export default function Home() {
             <div className="flex flex-col gap-4">
               {featured.map((p) => (
                 <Link key={p.slug} to={`/post/${p.slug}`}
+                  onMouseEnter={() => prefetchPost(p.slug)} onFocus={() => prefetchPost(p.slug)}
+                  onTouchStart={() => prefetchPost(p.slug)}
                   className="flex flex-col border border-[var(--ink)]/20 w-full px-4 py-2.5 rounded-[15px] shadow-inner gap-0.5 cursor-pointer hover:bg-[var(--card-2)] transition-all duration-200 ease-in-out">
                   <p className="text-[var(--ink)] text-base noto-font truncate">{p.title}</p>
                   <div className="flex gap-1">

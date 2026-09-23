@@ -1,0 +1,37 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  // 使用者站：tony2100.xyz（About）＋ blog.tony2100.xyz（部落格）
+  "name": "tony2100-web",
+  "main": "./worker/index.js",
+  "compatibility_date": "2026-09-15",
+  "observability": { "enabled": true },
+
+  "assets": {
+    "binding": "ASSETS",
+    // Every page goes through the worker (per-page SEO meta + data bootstrap);
+    // hashed bundles and icons are served directly without invoking it.
+    "run_worker_first": ["/*", "!/assets/*", "!/imgs/icon/*"]
+  },
+
+  "routes": [
+    { "pattern": "tony2100.xyz", "custom_domain": true },
+    { "pattern": "blog.tony2100.xyz", "custom_domain": true }
+  ],
+
+  "vars": {
+    "BLOG_ORIGIN": "https://blog.tony2100.xyz",
+    "ABOUT_ORIGIN": "https://tony2100.xyz"
+  },
+
+  // Shared with the admin worker (apps/admin/wrangler.jsonc) — keep in sync.
+  // `npm run cf:setup` creates both resources and fills in database_id.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "tony2100-blog",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "../../db/migrations"
+    }
+  ],
+  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "tony2100-media" }]
+}
