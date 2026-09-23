@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ThemeToggle } from './App.jsx';
-import { getItem, saveItem, deleteItem, uploadImage } from './api.js';
-import { renderMd } from './md.js';
+import { renderMarkdown } from '@tony2100/shared/markdown';
+import { normalizeData } from '@tony2100/shared/entry';
+import { ThemeToggle, AccountButton, leaveGuard, useSession } from './App.jsx';
+import { getItem, saveItem, deleteItem, uploadFile } from './api.js';
 
 /** Small stroke icon wrapper (all UI glyphs are inline SVG — no emoji). */
 const I24 = ({ size = 16, children }) => (
@@ -111,35 +112,18 @@ const INSERT_ITEMS = [
 
 /* ----------------------------- helpers ----------------------------- */
 
-function cleanData(type, d) {
-  if (type === 'notes') {
-    const out = { date: String(d.date || '').slice(0, 10) };
-    if (d.title) out.title = String(d.title);
-    return out;
-  }
-  return {
-    title: String(d.title || '').trim() || '未命名',
-    subtitle: String(d.subtitle || '').trim(),
-    date: String(d.date || '').slice(0, 10),
-    tags: (d.tags || []).map(String).filter(Boolean),
-    cover: String(d.cover || '').trim(),
-    pinned: Boolean(d.pinned),
-    excerpt: String(d.excerpt || '').trim(),
-  };
-}
+const AUDIO_RE = /\.(mp3|m4a|aac|wav|ogg|flac)$/i;
 
-const sanitizeFileName = (name) =>
-  name
-    .toLowerCase()
-    .replace(/[^a-z0-9_.-]+/g, '-')
-    .replace(/-+/g, '-')
-    .replace(/^[-.]+|[-.]+$/g, '') || 'cover.png';
+const formatSize = (bytes) =>
+  bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 
 /* ----------------------------- component ----------------------------- */
 
 export default function EditorScreen({ type, slug, onBack }) {
   const isPost = type === 'posts';
+  const session = useSession();
   const [data, setData] = useState(null);
+  const [baseVersion, setBaseVersion] = useState(null); // updated_at we loaded / last saved
   const [content, setContent] = useState('');
   const [error, setError] = useState('');
   const [dirty, setDirty] = useState(false);
@@ -156,6 +140,7 @@ export default function EditorScreen({ type, slug, onBack }) {
   const unlockTimer = useRef(null);
   const fileRef = useRef(null);
   const contentImgRef = useRef(null);
+  const attachRef = useRef(null);
   const toastTimer = useRef(null);
 
   /** the textarea instance the user is actually looking at */
@@ -170,6 +155,7 @@ export default function EditorScreen({ type, slug, onBack }) {
       .then((it) => {
         setData(it.data);
         setContent(it.content.replace(/^\n+/, ''));
+        setBaseVersion(it.updatedAt);
       })
       .catch((e) => setError(String(e.message || e)));
   }, [type, slug]);
@@ -189,14 +175,26 @@ export default function EditorScreen({ type, slug, onBack }) {
     setDirty(true);
   };
 
-  /* save */
+  /* save — publishes immediately unless the entry is a draft */
   const save = async () => {
     if (!data || saving) return;
     setSaving(true);
+    const clean = normalizeData(type, data);
     try {
-      await saveItem(type, slug, cleanData(type, data), content);
+      let res;
+      try {
+        res = await saveItem(type, slug, clean, content, { baseUpdatedAt: baseVersion });
+      } catch (e) {
+        if (e.code !== 'conflict') throw e;
+        if (!confirm('這篇在其他分頁或裝置被修改過了。\n要用你目前的內容覆蓋嗎？')) {
+          showToast('已取消儲存');
+          return;
+        }
+        res = await saveItem(type, slug, clean, content);
+      }
+      setBaseVersion(res.updatedAt);
       setDirty(false);
-      showToast('已儲存，內容已寫入部落格');
+      showToast(clean.draft ? '已儲存為草稿（不會公開）' : '已儲存並發佈到部落格');
     } catch (e) {
       showToast(`儲存失敗：${e.message || e}`);
     } finally {
@@ -227,6 +225,13 @@ export default function EditorScreen({ type, slug, onBack }) {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
+  // browser back / in-app navigation guard (see navigate() in App.jsx)
+  useEffect(() => {
+    leaveGuard.dirty = dirty;
+  }, [dirty]);
+  useEffect(() => () => {
+    leaveGuard.dirty = false;
+  }, []);
   useEffect(() => {
     if (!dirty) return;
     const warn = (e) => {
@@ -247,15 +252,14 @@ export default function EditorScreen({ type, slug, onBack }) {
     };
   }, [insertOpen]);
 
-  const back = () => {
-    if (dirty && !confirm('有尚未儲存的變更，確定要離開嗎？')) return;
-    onBack();
-  };
+  // unsaved-changes confirmation happens in navigate()
+  const back = () => onBack();
 
   const remove = async () => {
-    if (!confirm(`確定要刪除「${slug}.md」嗎？此動作無法復原。`)) return;
+    if (!confirm(`確定要刪除「${slug}」嗎？此動作無法復原。`)) return;
     try {
       await deleteItem(type, slug);
+      leaveGuard.dirty = false;
       onBack();
     } catch (e) {
       showToast(`刪除失敗：${e.message || e}`);
@@ -354,6 +358,10 @@ export default function EditorScreen({ type, slug, onBack }) {
       label: <I24><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="9" cy="10" r="1.4" /><path d="m5 18 4.5-4.5 3 3 3.5-3.5 3 3" /></I24>,
       title: '插入圖片（選擇檔案）', run: () => contentImgRef.current?.click(),
     },
+    {
+      label: <I24><path d="m21 11-8.5 8.5a5 5 0 0 1-7-7L14 4a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4L15.5 7" /></I24>,
+      title: '插入檔案（PDF、音訊…）', run: () => attachRef.current?.click(),
+    },
   ];
 
   /* ---- content images: file picker / paste / drag-drop → upload → insert ---- */
@@ -361,17 +369,7 @@ export default function EditorScreen({ type, slug, onBack }) {
     showToast('圖片上傳中…');
     for (const file of files) {
       try {
-        const dataUrl = await new Promise((res, rej) => {
-          const r = new FileReader();
-          r.onload = () => res(r.result);
-          r.onerror = () => rej(new Error('讀取檔案失敗'));
-          r.readAsDataURL(file);
-        });
-        const { path } = await uploadImage(
-          sanitizeFileName(file.name || 'image.png'),
-          dataUrl,
-          'posts'
-        );
+        const { path } = await uploadFile(file, 'posts');
         const alt = (file.name || '圖片').replace(/\.[a-z0-9]+$/i, '');
         insertBlock(`![${alt}](${path})`);
       } catch (err) {
@@ -383,6 +381,23 @@ export default function EditorScreen({ type, slug, onBack }) {
   };
   const pickImageFiles = (list) =>
     [...(list || [])].filter((f) => f.type && f.type.startsWith('image/'));
+
+  /* ---- attachments: upload to /files and insert a file card / audio player ---- */
+  const insertAttachment = async (file) => {
+    showToast('檔案上傳中…');
+    try {
+      const { path, size } = await uploadFile(file, 'files');
+      const name = file.name || path.split('/').pop();
+      insertBlock(
+        AUDIO_RE.test(name)
+          ? `\`\`\`audio\ntitle: ${name.replace(/\.[a-z0-9]+$/i, '')}\nsrc: ${path}\n\`\`\``
+          : `\`\`\`file\nname: ${name}\nurl: ${path}\nsize: ${formatSize(size)}\n\`\`\``
+      );
+      showToast('檔案已插入');
+    } catch (err) {
+      showToast(`上傳失敗：${err.message || err}`);
+    }
+  };
 
   const onTaPaste = (e) => {
     const files = pickImageFiles(e.clipboardData?.files);
@@ -431,25 +446,21 @@ export default function EditorScreen({ type, slug, onBack }) {
   };
 
   /* ---- cover upload ---- */
-  const onPickCover = (e) => {
+  const onPickCover = async (e) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = async () => {
-      try {
-        const { path } = await uploadImage(sanitizeFileName(file.name), reader.result, 'covers');
-        patch('cover', path);
-        showToast('封面已上傳');
-      } catch (err) {
-        showToast(`上傳失敗：${err.message || err}`);
-      }
-    };
-    reader.onerror = () => showToast('讀取檔案失敗');
-    reader.readAsDataURL(file);
+    showToast('封面上傳中…');
+    try {
+      const { path } = await uploadFile(file, 'covers');
+      patch('cover', path);
+      showToast('封面已上傳');
+    } catch (err) {
+      showToast(`上傳失敗：${err.message || err}`);
+    }
   };
 
-  const previewHtml = useMemo(() => renderMd(content), [content]);
+  const previewHtml = useMemo(() => renderMarkdown(content, { preview: true }).html, [content]);
 
   /* ----------------------------- render ----------------------------- */
 
@@ -482,12 +493,18 @@ export default function EditorScreen({ type, slug, onBack }) {
               <label className="label">日期</label>
               <input type="date" className="field" value={data.date || ''} onChange={(e) => patch('date', e.target.value)} />
             </div>
-            <div className="flex items-end pb-1">
+            <div className="flex flex-col justify-end gap-1.5 pb-1">
               <label className="flex items-center gap-2 cursor-pointer select-none text-sm">
                 <input type="checkbox" checked={Boolean(data.pinned)}
                   onChange={(e) => patch('pinned', e.target.checked)}
                   className="w-4 h-4 accent-[var(--accent)]" />
                 置頂這篇文章
+              </label>
+              <label className="flex items-center gap-2 cursor-pointer select-none text-sm">
+                <input type="checkbox" checked={Boolean(data.draft)}
+                  onChange={(e) => patch('draft', e.target.checked)}
+                  className="w-4 h-4 accent-[var(--accent)]" />
+                草稿（不公開）
               </label>
             </div>
           </div>
@@ -542,6 +559,12 @@ export default function EditorScreen({ type, slug, onBack }) {
           <p className="text-xs mt-2" style={{ color: 'var(--ink-60)' }}>
             筆記不需要標題——內文直接顯示在筆記頁卡片裡。
           </p>
+          <label className="flex items-center gap-2 cursor-pointer select-none text-sm mt-3">
+            <input type="checkbox" checked={Boolean(data.draft)}
+              onChange={(e) => patch('draft', e.target.checked)}
+              className="w-4 h-4 accent-[var(--accent)]" />
+            草稿（不公開）
+          </label>
         </div>
       )}
     </div>
@@ -617,13 +640,21 @@ export default function EditorScreen({ type, slug, onBack }) {
           </button>
           <div className="min-w-0 flex-1 flex items-center gap-2">
             <span className="chip shrink-0" style={{ fontSize: '0.72rem' }}>{isPost ? '文章' : '筆記'}</span>
-            <span className="truncate text-sm font-medium" style={{ color: 'var(--ink-75)' }}>{slug}.md</span>
+            {data.draft && <span className="chip shrink-0" style={{ fontSize: '0.72rem' }}>草稿</span>}
+            <span className="truncate text-sm font-medium" style={{ color: 'var(--ink-75)' }}>{slug}</span>
             {dirty && <span className="w-2 h-2 rounded-full shrink-0" style={{ background: 'var(--accent)' }} title="有未儲存變更" />}
           </div>
+          {session.blogOrigin && !data.draft && (
+            <a className="btn btn-icon" target="_blank" rel="noopener noreferrer" title="在部落格查看" aria-label="在部落格查看"
+              href={isPost ? `${session.blogOrigin}/post/${encodeURIComponent(slug)}/` : `${session.blogOrigin}/notes/`}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" /></svg>
+            </a>
+          )}
           <button type="button" className="btn btn-icon" onClick={remove} aria-label="刪除" title="刪除">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2m3 0v12a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V7M10 11v6M14 11v6" /></svg>
           </button>
           <ThemeToggle />
+          <AccountButton />
           <button type="button" className="btn btn-primary" onClick={save} disabled={saving || !dirty}>
             {saving ? '儲存中…' : dirty ? '儲存' : '已儲存'}
           </button>
@@ -638,6 +669,13 @@ export default function EditorScreen({ type, slug, onBack }) {
           if (files.length) insertImageFiles(files);
         }} />
       <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onPickCover} />
+      <input ref={attachRef} type="file" className="hidden"
+        accept=".pdf,.zip,.txt,.md,.csv,.mp3,.m4a,.aac,.wav,.ogg,.flac,.mp4,.webm,.mov"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = '';
+          if (file) insertAttachment(file);
+        }} />
 
       {/* mobile tabs */}
       <div className="lg:hidden px-3 sm:px-6 pt-3">
