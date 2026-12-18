@@ -1,15 +1,17 @@
 /**
- * One-shot scroll behavior for the NEXT route change.
+ * One-shot transition for the NEXT route change.
  *
- * 'smooth' (default): article-style navigations (post card, back button,
- * featured / tag links) do fuwari's smooth scroll-to-top.
+ * 'smooth' (default): article-style navigations (post card, featured / tag
+ * links) become 'glide' when the route changes. The incoming page resets the
+ * scroll while invisible and settles down into place (`.page-glide`).
  *
- * 'instant': sidenav section switches (home / posts / notes). The scroll reset
- * is instant and happens while the incoming content is still invisible, so the
- * ONLY thing the user sees is the fade + staggered entrance — identical every
- * time, regardless of how far the previous page was scrolled.
+ * 'instant': sidenav section switches (home / posts / notes). Same reset, but
+ * the ONLY thing the user sees is the fade + staggered entrance.
  *
- * peek() reads without consuming (used by the App-level smooth-scroll handler);
+ * Both look identical every time, regardless of how far the previous page was
+ * scrolled or which page comes next.
+ *
+ * peek() reads without consuming (used by the App-level handler);
  * take() reads and resets to 'smooth' (used by the incoming page on mount).
  */
 let next = 'smooth';

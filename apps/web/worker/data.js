@@ -51,11 +51,17 @@ export async function getPost(db, slug) {
 export async function listNotes(db) {
   const { results } = await db
     .prepare(
-      `SELECT slug, title, date, html FROM entries WHERE type = 'notes' AND draft = 0
+      `SELECT slug, title, date, summary, html FROM entries WHERE type = 'notes' AND draft = 0
        ORDER BY date DESC, slug`
     )
     .all();
-  return results.map((r) => ({ slug: r.slug, title: r.title || '', date: r.date || null, html: r.html }));
+  return results.map((r) => ({
+    slug: r.slug,
+    title: r.title || '',
+    date: r.date || null,
+    summary: r.summary || '',
+    html: r.html,
+  }));
 }
 
 /** Distinct tags with counts, most-used first. */

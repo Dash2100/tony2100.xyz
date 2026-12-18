@@ -1,4 +1,5 @@
 @import "tailwindcss" source(none);
+@import "@tony2100/shared/scrollbar.css";
 
 /* only scan the about page (the blog has its own stylesheet) */
 @source "./";

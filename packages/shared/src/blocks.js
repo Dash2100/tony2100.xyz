@@ -111,7 +111,17 @@ export function renderCustomBlock(lang, text) {
             `<span class="md-poll-pct"></span></button>`
         )
         .join('') +
-      `<p class="md-poll-note">點選即可投票，結果儲存在你的瀏覽器</p></div>`
+      `<p class="md-poll-note">每人限投一次，投票後無法更改</p></div>`
+    );
+  }
+  if (lang === 'video') {
+    const m = parseBlockMeta(text);
+    const src = m.src || m._body;
+    if (!src) return null;
+    return (
+      `<figure class="md-video"><video src="${escHtml(safeUrl(src))}" controls playsinline preload="metadata"` +
+      `${m.poster ? ` poster="${escHtml(safeUrl(m.poster))}"` : ''}></video>` +
+      `${m.title ? `<figcaption>${escHtml(m.title)}</figcaption>` : ''}</figure>`
     );
   }
   if (lang === 'callout') {
@@ -338,7 +348,7 @@ export function renderCustomBlock(lang, text) {
 /** Replace every custom fenced block with its widget HTML (unknown/invalid ones stay as code). */
 export function extractCustomBlocks(md) {
   return md.replace(
-    /```(poll|callout|youtube|rating|timeline|quote|linkcard|progress|countdown|compare|steps|faq|spec|keys|file|map|audio)[ \t]*\n([\s\S]*?)```/g,
+    /```(poll|callout|youtube|video|rating|timeline|quote|linkcard|progress|countdown|compare|steps|faq|spec|keys|file|map|audio)[ \t]*\n([\s\S]*?)```/g,
     (all, lang, body) => {
       const html = renderCustomBlock(lang, body);
       return html ? `\n\n${html}\n\n` : all;

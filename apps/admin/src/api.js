@@ -42,6 +42,32 @@ export const listItems = (type) => call(`/api/items?${q({ type })}`);
 
 export const getItem = (type, slug) => call(`/api/item?${q({ type, slug })}`);
 
+/* Hovering a list row loads the entry ahead of the click, so the editor can
+   often open fully rendered instead of flashing a loading state. */
+const PREFETCH_TTL = 10000;
+const prefetched = new Map();
+
+export function prefetchItem(type, slug) {
+  const key = `${type}/${slug}`;
+  const hit = prefetched.get(key);
+  if (hit && Date.now() - hit.at < PREFETCH_TTL) return;
+  const entry = { at: Date.now(), value: null, promise: null };
+  entry.promise = getItem(type, slug).then((value) => {
+    entry.value = value;
+    return value;
+  });
+  entry.promise.catch(() => prefetched.delete(key));
+  prefetched.set(key, entry);
+}
+
+/** One-shot read of a prefetch: { value?, promise } or null when there is none. */
+export function takePrefetchedItem(type, slug) {
+  const key = `${type}/${slug}`;
+  const hit = prefetched.get(key);
+  prefetched.delete(key);
+  return hit && Date.now() - hit.at < PREFETCH_TTL ? hit : null;
+}
+
 /** opts: { create?: boolean, baseUpdatedAt?: string } → { ok, updatedAt } */
 export const saveItem = (type, slug, data, content, opts = {}) =>
   call(`/api/item?${q({ type, slug })}`, json('PUT', { data, content, ...opts }));

@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { SectionTabs } from './App.jsx';
-import { Header } from './ListScreen.jsx';
+import { Seg } from './App.jsx';
 import { listMedia, deleteMedia, uploadFile } from './api.js';
 
 const DIRS = [
@@ -23,10 +22,13 @@ async function copy(text) {
   }
 }
 
+/** Last result per folder: switching back renders at once, then refreshes. */
+const mediaCache = new Map();
+
 /** Media library: everything uploaded to R2, grouped by folder. */
 export default function MediaScreen() {
   const [dir, setDir] = useState('posts');
-  const [items, setItems] = useState(null);
+  const [items, setItems] = useState(() => mediaCache.get('posts') ?? null);
   const [error, setError] = useState('');
   const [toast, setToast] = useState('');
   const [busy, setBusy] = useState(false);
@@ -41,10 +43,13 @@ export default function MediaScreen() {
   useEffect(() => () => clearTimeout(toastTimer.current), []);
 
   const load = (d) => {
-    setItems(null);
+    setItems(mediaCache.get(d) ?? null);
     setError('');
     listMedia(d)
-      .then(setItems)
+      .then((list) => {
+        mediaCache.set(d, list);
+        setItems(list);
+      })
       .catch((e) => setError(String(e.message || e)));
   };
   useEffect(() => load(dir), [dir]);
@@ -83,18 +88,9 @@ export default function MediaScreen() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-250 px-4 sm:px-6 py-5 sm:py-8 flex flex-col gap-4 sm:gap-5 pb-[calc(2rem+env(safe-area-inset-bottom))] screen-enter">
-      <Header />
-
+    <div className="flex flex-col gap-4 sm:gap-5">
       <div className="flex flex-col sm:flex-row gap-2.5 sm:items-center">
-        <SectionTabs active="media" />
-        <div className="seg flex-1">
-          {DIRS.map(([d, label]) => (
-            <button key={d} type="button" className={`seg-item ${dir === d ? 'active' : ''}`} onClick={() => setDir(d)}>
-              {label}
-            </button>
-          ))}
-        </div>
+        <Seg items={DIRS} value={dir} onChange={setDir} className="flex-1" />
         <button type="button" className="btn btn-primary shrink-0" disabled={busy} onClick={() => inputRef.current?.click()}>
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 16V4m0 0-4 4m4-4 4 4M5 20h14" /></svg>
           {busy ? '上傳中…' : '上傳'}
@@ -110,13 +106,13 @@ export default function MediaScreen() {
 
       {error && <div className="card p-5 text-sm" style={{ color: 'var(--ink-75)' }}>載入失敗：{error}</div>}
       {!error && items === null && (
-        <div className="card p-5 text-sm" style={{ color: 'var(--ink-60)' }}>載入中…</div>
+        <div className="m3-loader" role="status" aria-label="載入中" />
       )}
       {items && items.length === 0 && (
         <div className="card p-8 text-center text-sm" style={{ color: 'var(--ink-60)' }}>這個資料夾還沒有檔案。</div>
       )}
 
-      <div key={dir} className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 stagger">
+      <div key={dir} className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 panel-enter">
         {items?.map((it) => (
           <div key={it.key} className="card p-2.5 flex flex-col gap-2 min-w-0">
             {isImage(it.path) ? (

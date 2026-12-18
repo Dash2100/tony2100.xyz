@@ -1,6 +1,6 @@
 import { NavLink } from 'react-router-dom';
+import ThemeToggle from './ThemeToggle.jsx';
 import { setScrollIntent } from '../scrollIntent.js';
-import { site } from '../data.js';
 
 const desktop = ({ isActive }) =>
   `nav-link flex items-center justify-center p-2 rounded-full transition-all ease-in-out duration-200 ${isActive ? 'nav-active' : ''}`;
@@ -8,11 +8,13 @@ const desktop = ({ isActive }) =>
 const mobile = ({ isActive }) =>
   `nav-link flex flex-col items-center justify-center p-3 rounded-full transition-all ease-in-out duration-200 ${isActive ? 'nav-active' : ''}`;
 
-const SITE_URL = site.about;
-
 // Section switches from the side nav play the same animation every time,
 // independent of scroll position (instant scroll reset, masked by the fade).
-const instant = () => setScrollIntent('instant');
+// Clicking the section you're already on doesn't navigate, so it must not
+// leave the intent behind for the next article click.
+const instant = (e) => {
+  if (e.currentTarget.pathname !== window.location.pathname) setScrollIntent('instant');
+};
 
 export default function Navbar() {
   return (
@@ -33,10 +35,7 @@ export default function Navbar() {
             <img src="/imgs/icon/note.svg" alt="Note" className="h-7 w-7" />
           </NavLink>
         </div>
-        <a href={SITE_URL} target="_blank" rel="noopener noreferrer" aria-label="個人網站"
-          className="nav-link flex items-center justify-center p-2 rounded-full mt-auto transition-all ease-in-out duration-200">
-          <img src="/imgs/icon/world.svg" alt="Website" className="h-7 w-7" />
-        </a>
+        <ThemeToggle className="flex items-center justify-center p-2 mt-auto" iconClassName="h-7 w-7" />
       </div>
 
       {/* mobile nav */}
@@ -51,10 +50,7 @@ export default function Navbar() {
           <NavLink to="/notes" className={mobile} onClick={instant}>
             <img src="/imgs/icon/note.svg" alt="Note" className="h-6 w-6" />
           </NavLink>
-          <a href={SITE_URL} target="_blank" rel="noopener noreferrer" aria-label="個人網站"
-            className="nav-link flex flex-col items-center justify-center p-3 rounded-full transition-all ease-in-out duration-200">
-            <img src="/imgs/icon/world.svg" alt="Website" className="h-6 w-6" />
-          </a>
+          <ThemeToggle className="flex flex-col items-center justify-center p-3" iconClassName="h-6 w-6" />
         </div>
       </div>
     </>

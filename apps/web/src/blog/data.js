@@ -42,7 +42,38 @@ const normalizePost = (p) => ({
   wordsText: `${p.words ?? 0} 個字`,
 });
 
-const normalizeNote = (n) => ({ ...n, dateText: formatDate(n.date) });
+const countMatches = (text, re) => (String(text).match(re) || []).length;
+
+/** A note has no title: its first sentence headlines the card, the rest teases. */
+function splitSummary(text) {
+  const end = text.search(/[。！？!?\n]/);
+  if (end !== -1 && end < 40) {
+    return [text.slice(0, end + 1).replace(/。$/, '').trim(), text.slice(end + 1).trim()];
+  }
+  const comma = text.lastIndexOf('，', 36);
+  return comma > 8 ? [text.slice(0, comma), text.slice(comma + 1).trim()] : [text, ''];
+}
+
+const escapeHtmlText = (s) =>
+  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+/** The headline stays above the opened note, so the body picks up right after it. */
+function withoutHeadline(html, headline) {
+  const opening = `<p>${escapeHtmlText(headline)}`;
+  if (!html.startsWith(opening)) return html;
+  const rest = html.slice(opening.length).replace(/^[。，\s]+/, '');
+  if (!rest.startsWith('</p>')) return `<p>${rest}`;
+  const after = rest.replace(/^<\/p>\s*/, '');
+  return after ? after : html; // nothing else to show: keep the sentence
+}
+
+function normalizeNote(n) {
+  const thumb = /<img\b[^>]*\bsrc="([^"]+)"/.exec(n.html)?.[1]?.replace(/&amp;/g, '&') || null;
+  const hasVideo = countMatches(n.html, /<video\b|class="md-youtube"/g) > 0;
+  const fallback = thumb ? '圖片筆記' : hasVideo ? '影片筆記' : '筆記';
+  const [headline, teaser] = n.summary ? splitSummary(n.summary) : [fallback, ''];
+  return { ...n, dateText: formatDate(n.date), thumb, hasVideo, headline, teaser, bodyHtml: withoutHeadline(n.html, headline) };
+}
 
 const byPinnedThenDate = (a, b) => {
   if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;

@@ -1,40 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ThemeToggle, AccountButton, SectionTabs, navigate, editPath, useSession } from './App.jsx';
-import { listItems, saveItem, rerenderAll } from './api.js';
+import { navigate, editPath } from './App.jsx';
+import { listItems, saveItem, rerenderAll, prefetchItem } from './api.js';
 
 const today = () => new Date().toISOString().slice(0, 10);
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{1,60}$/;
 
-/** Shared page header for the list / media screens. */
-export function Header() {
-  const session = useSession();
-  return (
-    <header className="flex items-center justify-between gap-3">
-      <div className="flex flex-col min-w-0">
-        <h1 className="text-xl sm:text-2xl font-bold">Life Log 管理後台</h1>
-        <p className="text-[13px] sm:text-sm truncate" style={{ color: 'var(--ink-60)' }}>
-          {session.dev ? '本機開發模式' : session.email}
-          {session.blogOrigin && (
-            <>
-              {' · '}
-              <a href={session.blogOrigin} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">
-                開啟部落格
-              </a>
-            </>
-          )}
-        </p>
-      </div>
-      <div className="flex gap-2 shrink-0">
-        <ThemeToggle />
-        <AccountButton />
-      </div>
-    </header>
-  );
-}
+/** Last result per section: switching back renders at once, then refreshes. */
+const listCache = new Map();
 
 /** Landing screen: browse posts / notes, search, create new. */
 export default function ListScreen({ type }) {
-  const [items, setItems] = useState(null);
+  const [items, setItems] = useState(() => listCache.get(type) ?? null);
   const [error, setError] = useState('');
   const [q, setQ] = useState('');
   const [creating, setCreating] = useState(false);
@@ -45,7 +21,10 @@ export default function ListScreen({ type }) {
 
   useEffect(() => {
     listItems(type)
-      .then(setItems)
+      .then((list) => {
+        listCache.set(type, list);
+        setItems(list);
+      })
       .catch((e) => setError(String(e.message || e)));
   }, [type]);
 
@@ -110,12 +89,9 @@ export default function ListScreen({ type }) {
   };
 
   return (
-    <div className="mx-auto w-full max-w-200 px-4 sm:px-6 py-5 sm:py-8 flex flex-col gap-4 sm:gap-5 pb-[calc(2rem+env(safe-area-inset-bottom))] screen-enter">
-      <Header />
-
-      {/* section tabs + search + new */}
+    <div className="flex flex-col gap-4 sm:gap-5">
+      {/* search + new */}
       <div className="flex flex-col sm:flex-row gap-2.5 sm:items-center">
-        <SectionTabs active={type} />
         <input className="field" placeholder="搜尋標題、標籤、內容…"
           value={q} onChange={(e) => setQ(e.target.value)} />
         <button type="button" className="btn btn-primary shrink-0"
@@ -127,7 +103,7 @@ export default function ListScreen({ type }) {
 
       {/* create panel */}
       {creating && (
-        <div className="card p-4 sm:p-5 flex flex-col gap-3">
+        <div className="card panel-enter p-4 sm:p-5 flex flex-col gap-3">
           <div className="grid sm:grid-cols-2 gap-3">
             <div>
               <label className="label">slug（網址名稱，英數與 - ）</label>
@@ -162,22 +138,28 @@ export default function ListScreen({ type }) {
         </div>
       )}
       {!error && filtered === null && (
-        <div className="card p-5 text-sm" style={{ color: 'var(--ink-60)' }}>載入中…</div>
+        <div className="flex flex-col gap-3" role="status" aria-label="載入中">
+          <div className="skeleton" />
+          <div className="skeleton" />
+          <div className="skeleton" />
+        </div>
       )}
       {filtered && filtered.length === 0 && (
         <div className="card p-8 text-center text-sm" style={{ color: 'var(--ink-60)' }}>
           {q ? '沒有符合搜尋的項目。' : '還沒有任何內容，按「新增」開始寫第一篇吧。'}
         </div>
       )}
-      <div key={`${type}-${q}`} className="flex flex-col gap-3 stagger">
+      <div className="flex flex-col gap-3">
         {filtered?.map((it) => (
           <a key={it.slug} href={editPath(type, it.slug)}
+            onPointerEnter={() => prefetchItem(type, it.slug)}
+            onFocus={() => prefetchItem(type, it.slug)}
             onClick={(e) => {
               if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
               e.preventDefault();
               navigate(editPath(type, it.slug));
             }}
-            className="card p-4 sm:p-5 text-left cursor-pointer transition-transform duration-150 active:scale-[0.99] hover:brightness-[1.03] flex gap-4 items-center">
+            className="card list-row p-4 sm:p-5 text-left cursor-pointer flex gap-4 items-center">
             <div className="flex flex-col gap-1 min-w-0 flex-1">
               <div className="flex items-center gap-2 min-w-0">
                 {it.data.draft && (

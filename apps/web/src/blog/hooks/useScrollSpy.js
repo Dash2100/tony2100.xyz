@@ -16,8 +16,6 @@ import { useEffect, useRef, useState } from 'react';
  * - Tail headings that can never physically reach the reading line (the page
  *   runs out of scroll room first) get their activation points remapped evenly
  *   across the final scrollable stretch, so EVERY entry can become active.
- * - While the app's post-navigation glide runs (`html.is-navigating`), updates
- *   are suppressed so the highlight doesn't flicker through sections.
  *
  * Returns [activeId, activate]:
  * - activate(id): optimistically highlight `id` and lock the spy until the
@@ -62,7 +60,6 @@ export default function useScrollSpy(ids) {
 
     const update = () => {
       if (!points.length || lockedRef.current) return;
-      if (document.documentElement.classList.contains('is-navigating')) return;
       const y = window.scrollY;
       const maxScroll = Math.max(
         0,
@@ -93,10 +90,7 @@ export default function useScrollSpy(ids) {
       });
     };
 
-    // Content resizes (lazy images, fonts) shift heading positions — watch the
-    // ARTICLE container, not document.body: the navigation glide toggles a
-    // 300vh spacer on the body, and observing body would force a layout pass
-    // (rect reads) right in the middle of the entrance animation.
+    // Content resizes (lazy images, fonts) shift heading positions.
     let roRaf = 0;
     const ro = new ResizeObserver(() => {
       if (roRaf) return;

@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import ListScreen from './ListScreen.jsx';
 import EditorScreen from './EditorScreen.jsx';
 import MediaScreen from './MediaScreen.jsx';
@@ -61,7 +61,81 @@ function useRoute() {
   return route;
 }
 
+/* ---------------------------- transitions ------------------------------- */
+
+const SECTIONS = ['posts', 'notes', 'media'];
+const EXIT_MS = 90;
+
+const sectionOf = (route) => (route.name === 'media' ? 'media' : route.type);
+const routeKey = (route) => (route.name === 'edit' ? `edit/${route.type}/${route.slug}` : sectionOf(route));
+
+/** Which way the screens move: left/right between sections, forward/back to the editor. */
+function transitionAxis(from, to) {
+  const fromEdit = from.name === 'edit';
+  const toEdit = to.name === 'edit';
+  if (fromEdit && !toEdit) return 'back';
+  if (toEdit) return 'forward';
+  return SECTIONS.indexOf(sectionOf(to)) > SECTIONS.indexOf(sectionOf(from)) ? 'right' : 'left';
+}
+
+/**
+ * Delays the screen swap until the outgoing screen has left.
+ * `shown` lags `route` by EXIT_MS; `phase` drives the CSS in theme.css.
+ */
+function useStagedRoute(route) {
+  const [stage, setStage] = useState({ shown: route, phase: 'idle', axis: '' });
+  const shownRef = useRef(route);
+  const scrollMemo = useRef(new Map());
+
+  useEffect(() => {
+    const from = shownRef.current;
+    if (routeKey(route) === routeKey(from)) {
+      setStage((s) => (s.phase === 'idle' ? s : { shown: from, phase: 'idle', axis: '' }));
+      return undefined;
+    }
+    const axis = transitionAxis(from, route);
+    setStage({ shown: from, phase: 'exit', axis });
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const timer = setTimeout(() => {
+      scrollMemo.current.set(routeKey(from), window.scrollY);
+      shownRef.current = route;
+      setStage({ shown: route, phase: 'enter', axis });
+    }, reduced ? 0 : EXIT_MS);
+    return () => clearTimeout(timer);
+  }, [route]);
+
+  // Returning from the editor lands where the list was left.
+  useLayoutEffect(() => {
+    if (stage.phase !== 'enter') return;
+    const top = stage.axis === 'back' ? scrollMemo.current.get(routeKey(stage.shown)) || 0 : 0;
+    window.scrollTo(0, top);
+  }, [stage.shown]);
+
+  const settle = (e) => {
+    if (e.target === e.currentTarget && stage.phase === 'enter') {
+      setStage((s) => ({ ...s, phase: 'idle', axis: '' }));
+    }
+  };
+  return { ...stage, settle };
+}
+
 /* ------------------------------ UI bits --------------------------------- */
+
+/** Segmented control. items: [[value, label], …] */
+export function Seg({ items, value, onChange, className = '' }) {
+  const index = Math.max(0, items.findIndex(([v]) => v === value));
+  return (
+    <div className={`seg ${className}`} role="tablist" style={{ '--n': items.length, '--i': index }}>
+      <span className="seg-thumb" aria-hidden="true" />
+      {items.map(([v, label]) => (
+        <button key={v} type="button" role="tab" aria-selected={v === value}
+          className={`seg-item ${v === value ? 'active' : ''}`} onClick={() => onChange(v)}>
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 /** Light / dark toggle — class on <html>, persisted, no-flash (see public/theme-init.js). */
 export function ThemeToggle() {
@@ -112,21 +186,45 @@ export function AccountButton() {
   );
 }
 
-/** Section switcher shared by the list and media screens. */
-export function SectionTabs({ active }) {
-  const items = [
-    ['/posts', 'posts', '文章'],
-    ['/notes', 'notes', '筆記'],
-    ['/media', 'media', '媒體庫'],
-  ];
+function Header() {
+  const session = useSession();
   return (
-    <div className="seg sm:w-72 shrink-0">
-      {items.map(([to, key, label]) => (
-        <button key={key} type="button" className={`seg-item ${active === key ? 'active' : ''}`}
-          onClick={() => navigate(to)}>
-          {label}
-        </button>
-      ))}
+    <header className="flex items-center justify-between gap-3">
+      <div className="flex flex-col min-w-0">
+        <h1 className="text-xl sm:text-2xl font-bold">Life Log 管理後台</h1>
+        <p className="text-[13px] sm:text-sm truncate" style={{ color: 'var(--ink-60)' }}>
+          {session.dev ? '本機開發模式' : session.email}
+          {session.blogOrigin && (
+            <>
+              {' · '}
+              <a href={session.blogOrigin} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">
+                開啟部落格
+              </a>
+            </>
+          )}
+        </p>
+      </div>
+      <div className="flex gap-2 shrink-0">
+        <ThemeToggle />
+        <AccountButton />
+      </div>
+    </header>
+  );
+}
+
+const SECTION_TABS = [
+  ['posts', '文章'],
+  ['notes', '筆記'],
+  ['media', '媒體庫'],
+];
+
+/** Header and tabs persist across sections; only the content below changes. */
+function SectionShell({ active, children }) {
+  return (
+    <div className="mx-auto w-full max-w-250 px-4 sm:px-6 py-5 sm:py-8 flex flex-col gap-4 sm:gap-5 pb-[calc(2rem+env(safe-area-inset-bottom))]">
+      <Header />
+      <Seg items={SECTION_TABS} value={active} onChange={(key) => navigate(`/${key}`)} className="sm:w-96" />
+      {children}
     </div>
   );
 }
@@ -135,6 +233,7 @@ export function SectionTabs({ active }) {
 
 export default function App() {
   const route = useRoute();
+  const { shown, phase, axis, settle } = useStagedRoute(route);
   const [session, setSession] = useState(null);
   const [authError, setAuthError] = useState('');
 
@@ -153,19 +252,27 @@ export default function App() {
     );
   }
   if (!session) {
-    return <div className="p-10 text-center" style={{ color: 'var(--ink-60)' }}>載入中…</div>;
+    return <div className="m3-loader" role="status" aria-label="載入中" />;
   }
 
-  let screen;
-  if (route.name === 'edit') {
-    screen = (
-      <EditorScreen key={`${route.type}/${route.slug}`} type={route.type} slug={route.slug}
-        onBack={() => navigate(`/${route.type}`)} />
-    );
-  } else if (route.name === 'media') {
-    screen = <MediaScreen />;
-  } else {
-    screen = <ListScreen key={route.type} type={route.type} />;
-  }
-  return <SessionContext.Provider value={session}>{screen}</SessionContext.Provider>;
+  const onZAxis = axis === 'forward' || axis === 'back';
+  const stageProps = (active) =>
+    active ? { 'data-phase': phase, 'data-axis': axis, onAnimationEnd: settle } : {};
+
+  return (
+    <SessionContext.Provider value={session}>
+      <div className="stage" {...stageProps(onZAxis)}>
+        {shown.name === 'edit' ? (
+          <EditorScreen key={`${shown.type}/${shown.slug}`} type={shown.type} slug={shown.slug}
+            onBack={() => navigate(`/${shown.type}`)} />
+        ) : (
+          <SectionShell active={route.name === 'edit' ? sectionOf(shown) : sectionOf(route)}>
+            <div className="stage" {...stageProps(!onZAxis)}>
+              {shown.name === 'media' ? <MediaScreen /> : <ListScreen key={shown.type} type={shown.type} />}
+            </div>
+          </SectionShell>
+        )}
+      </div>
+    </SessionContext.Provider>
+  );
 }

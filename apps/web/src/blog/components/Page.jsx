@@ -1,4 +1,4 @@
-import { useLayoutEffect } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import Footer from './Footer.jsx';
 import { takeScrollIntent } from '../scrollIntent.js';
@@ -14,14 +14,14 @@ const variants = {
 };
 
 export default function Page({ children, className = '', footerKey }) {
-  // Sidenav navigations (and far-distance downgrades) are 'instant': reset
-  // scroll before paint, while the incoming content is still invisible. This
-  // keeps the section-switch animation identical regardless of scroll position.
-  // 'smooth' navigations glide via the App-level handler instead.
+  // Reset scroll before paint, while the incoming content is still invisible,
+  // so every transition is identical regardless of the previous scroll position.
+  const contentRef = useRef(null);
   useLayoutEffect(() => {
-    if (takeScrollIntent() === 'instant') {
-      window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
-    }
+    const intent = takeScrollIntent();
+    if (intent === 'smooth') return; // first load, or back/forward
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+    if (intent === 'glide') contentRef.current.classList.add('page-glide');
   }, []);
 
   return (
@@ -34,7 +34,7 @@ export default function Page({ children, className = '', footerKey }) {
     >
       {/* content area kept ≥101vh tall so the footer stays off-screen until the
           user scrolls down */}
-      <div className={`page-onload min-h-[101vh] ${className}`}>
+      <div ref={contentRef} className={`page-onload min-h-[101vh] ${className}`}>
         {children}
       </div>
       <div className="onload-footer">

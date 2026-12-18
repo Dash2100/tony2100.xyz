@@ -19,7 +19,7 @@ export default function PostCard({ post }) {
     >
       <div className="w-full xl:w-70 aspect-video bg-[var(--card-2)] rounded-[20px] shadow-inner overflow-hidden shrink-0 order-1 xl:order-2">
         <img src={post.cover} alt={post.title} loading="lazy" decoding="async"
-          className="w-full h-full object-cover transition-transform duration-300 ease-in-out lg:group-hover:scale-[1.02]" />
+          className="w-full h-full object-cover" />
       </div>
       <div className="flex flex-col justify-between flex-1 gap-2 sm:gap-3 mt-1 xl:mt-0 order-2 xl:order-1">
         <div className="flex flex-col gap-1.5 sm:gap-2">

@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { renderMarkdown } from '@tony2100/shared/markdown';
 import { normalizeData } from '@tony2100/shared/entry';
-import { ThemeToggle, AccountButton, leaveGuard, useSession } from './App.jsx';
-import { getItem, saveItem, deleteItem, uploadFile } from './api.js';
+import { ThemeToggle, AccountButton, Seg, leaveGuard, useSession } from './App.jsx';
+import { getItem, takePrefetchedItem, saveItem, deleteItem, uploadFile } from './api.js';
 
 /** Small stroke icon wrapper (all UI glyphs are inline SVG — no emoji). */
 const I24 = ({ size = 16, children }) => (
@@ -16,7 +16,7 @@ const I24 = ({ size = 16, children }) => (
 const INSERT_ITEMS = [
   {
     icon: <I24 size={20}><path d="M6 20V10M12 20V4M18 20v-6" /></I24>,
-    name: '投票', desc: '讀者點選投票，結果存在讀者的瀏覽器',
+    name: '投票', desc: '每個 IP／瀏覽器限投一次，投票後無法更改',
     tpl: '```poll\nquestion: 你比較喜歡哪一個？\noptions: 選項一 | 選項二 | 選項三\n```',
   },
   {
@@ -28,6 +28,11 @@ const INSERT_ITEMS = [
     icon: <I24 size={20}><rect x="3" y="6" width="18" height="12" rx="3" /><path d="m10 9.5 5 2.5-5 2.5v-5Z" /></I24>,
     name: 'YouTube 影片', desc: '貼上影片 ID，嵌入響應式播放器',
     tpl: '```youtube\nid: dQw4w9WgXcQ\n```',
+  },
+  {
+    icon: <I24 size={20}><rect x="3" y="5" width="18" height="14" rx="3" /><path d="M8 5v14M16 5v14M3 12h18" /></I24>,
+    name: '影片', desc: '播放上傳的影片（mp4 / webm），筆記頁會自動限制尺寸',
+    tpl: '```video\ntitle: 影片標題\nsrc: /files/video.mp4\n```',
   },
   {
     icon: <I24 size={20}><path d="m12 4 2.3 4.9 5.2.7-3.8 3.7.9 5.2-4.6-2.5-4.6 2.5.9-5.2L4.5 9.6l5.2-.7L12 4Z" /></I24>,
@@ -113,6 +118,7 @@ const INSERT_ITEMS = [
 /* ----------------------------- helpers ----------------------------- */
 
 const AUDIO_RE = /\.(mp3|m4a|aac|wav|ogg|flac)$/i;
+const VIDEO_RE = /\.(mp4|webm|mov)$/i;
 
 const formatSize = (bytes) =>
   bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
@@ -122,9 +128,10 @@ const formatSize = (bytes) =>
 export default function EditorScreen({ type, slug, onBack }) {
   const isPost = type === 'posts';
   const session = useSession();
-  const [data, setData] = useState(null);
-  const [baseVersion, setBaseVersion] = useState(null); // updated_at we loaded / last saved
-  const [content, setContent] = useState('');
+  const [prefetch] = useState(() => takePrefetchedItem(type, slug));
+  const [data, setData] = useState(prefetch?.value?.data ?? null);
+  const [baseVersion, setBaseVersion] = useState(prefetch?.value?.updatedAt ?? null); // updated_at we loaded / last saved
+  const [content, setContent] = useState(prefetch?.value?.content.replace(/^\n+/, '') ?? '');
   const [error, setError] = useState('');
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -151,7 +158,8 @@ export default function EditorScreen({ type, slug, onBack }) {
 
   /* load */
   useEffect(() => {
-    getItem(type, slug)
+    if (prefetch?.value) return;
+    (prefetch?.promise ?? getItem(type, slug))
       .then((it) => {
         setData(it.data);
         setContent(it.content.replace(/^\n+/, ''));
@@ -388,10 +396,13 @@ export default function EditorScreen({ type, slug, onBack }) {
     try {
       const { path, size } = await uploadFile(file, 'files');
       const name = file.name || path.split('/').pop();
+      const title = name.replace(/\.[a-z0-9]+$/i, '');
       insertBlock(
         AUDIO_RE.test(name)
-          ? `\`\`\`audio\ntitle: ${name.replace(/\.[a-z0-9]+$/i, '')}\nsrc: ${path}\n\`\`\``
-          : `\`\`\`file\nname: ${name}\nurl: ${path}\nsize: ${formatSize(size)}\n\`\`\``
+          ? `\`\`\`audio\ntitle: ${title}\nsrc: ${path}\n\`\`\``
+          : VIDEO_RE.test(name)
+            ? `\`\`\`video\ntitle: ${title}\nsrc: ${path}\n\`\`\``
+            : `\`\`\`file\nname: ${name}\nurl: ${path}\nsize: ${formatSize(size)}\n\`\`\``
       );
       showToast('檔案已插入');
     } catch (err) {
@@ -473,7 +484,7 @@ export default function EditorScreen({ type, slug, onBack }) {
     );
   }
   if (!data) {
-    return <div className="p-10 text-center" style={{ color: 'var(--ink-60)' }}>載入中…</div>;
+    return <div className="m3-loader min-h-dvh" role="status" aria-label="載入中" />;
   }
 
   const InfoPanel = (
@@ -630,7 +641,7 @@ export default function EditorScreen({ type, slug, onBack }) {
   );
 
   return (
-    <div className="min-h-dvh lg:h-dvh flex flex-col screen-enter">
+    <div className="min-h-dvh lg:h-dvh flex flex-col">
       {/* top bar */}
       <div className="sticky top-0 z-30 px-3 sm:px-6 py-2.5 shrink-0"
         style={{ background: 'color-mix(in srgb, var(--bg) 82%, transparent)', backdropFilter: 'blur(10px)', borderBottom: '1px solid var(--line-soft)' }}>
@@ -679,20 +690,8 @@ export default function EditorScreen({ type, slug, onBack }) {
 
       {/* mobile tabs */}
       <div className="lg:hidden px-3 sm:px-6 pt-3">
-        <div className="seg">
-          {[
-            ['info', '資訊'],
-            ['write', '撰寫'],
-            ['preview', '預覽'],
-          ].map(([t, label]) =>
-            (isPost || t !== 'info') && (
-              <button key={t} type="button" className={`seg-item ${tab === t ? 'active' : ''}`}
-                onClick={() => setTab(t)}>
-                {label}
-              </button>
-            )
-          )}
-        </div>
+        <Seg value={tab} onChange={setTab}
+          items={[...(isPost ? [['info', '資訊']] : []), ['write', '撰寫'], ['preview', '預覽']]} />
       </div>
 
       {/* body */}
@@ -717,16 +716,8 @@ export default function EditorScreen({ type, slug, onBack }) {
         {/* desktop: tabbed — full-height split editor with synced scroll, or info form */}
         <div className="hidden lg:flex flex-col gap-3 flex-1 min-h-0">
           <div className="flex items-center justify-between shrink-0">
-            <div className="seg w-64">
-              <button type="button" className={`seg-item ${deskTab === 'write' ? 'active' : ''}`}
-                onClick={() => setDeskTab('write')}>
-                撰寫
-              </button>
-              <button type="button" className={`seg-item ${deskTab === 'info' ? 'active' : ''}`}
-                onClick={() => setDeskTab('info')}>
-                {isPost ? '文章資訊' : '筆記資訊'}
-              </button>
-            </div>
+            <Seg className="w-64" value={deskTab} onChange={setDeskTab}
+              items={[['write', '撰寫'], ['info', isPost ? '文章資訊' : '筆記資訊']]} />
             {deskTab === 'write' && (
               <span className="text-xs" style={{ color: 'var(--ink-60)' }}>
                 左右捲動已同步

@@ -14,7 +14,9 @@ import {
   fullTitle, canonicalPath,
 } from '@tony2100/shared/site';
 import { mediaKeyFromPath, serveR2 } from '@tony2100/shared/media';
+import { isPollId } from '@tony2100/shared/polls';
 import { listPosts, getPost, listNotes, tagCounts } from './data.js';
+import { readPolls, castVote } from './polls.js';
 import { fetchAsset, renderShell, htmlPage } from './html.js';
 import { sitemap, singleSitemap, robots, rss } from './feeds.js';
 
@@ -58,6 +60,34 @@ app.get('/api/posts/:slug', async (c) => {
 });
 
 app.get('/api/notes', async (c) => c.json(await listNotes(c.env.DB), 200, API_HEADERS));
+
+const POLL_HEADERS = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' };
+const clientIp = (c) => c.req.header('cf-connecting-ip') || 'local';
+
+function isSameOrigin(c) {
+  const origin = c.req.header('origin');
+  if (!origin) return true;
+  try {
+    return new URL(origin).host === new URL(c.req.url).host;
+  } catch {
+    return false;
+  }
+}
+
+app.get('/api/polls', async (c) => {
+  const ids = [...new Set((c.req.query('ids') || '').split(',').filter(isPollId))].slice(0, 20);
+  if (!ids.length) return c.json({}, 200, POLL_HEADERS);
+  return c.json(await readPolls(c.env, ids, clientIp(c)), 200, POLL_HEADERS);
+});
+
+app.post('/api/polls/:id/vote', async (c) => {
+  if (!isSameOrigin(c)) return c.json({ error: 'cross-site request' }, 403, POLL_HEADERS);
+  const id = c.req.param('id');
+  const body = await c.req.json().catch(() => null);
+  if (!isPollId(id) || !body) return c.json({ error: 'invalid request' }, 400, POLL_HEADERS);
+  const result = await castVote(c.env, id, body.option, clientIp(c));
+  return result ? c.json(result, 200, POLL_HEADERS) : c.json({ error: 'not found' }, 404, POLL_HEADERS);
+});
 
 app.all('/api/*', (c) => c.json({ error: 'not found' }, 404, API_HEADERS));
 

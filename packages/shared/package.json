@@ -7,6 +7,9 @@
   "exports": {
     "./markdown": "./src/markdown.js",
     "./blocks": "./src/blocks.js",
+    "./blocks.css": "./src/blocks.css",
+    "./scrollbar.css": "./src/scrollbar.css",
+    "./polls": "./src/polls.js",
     "./entry": "./src/entry.js",
     "./media": "./src/media.js",
     "./site": "./src/site.js",

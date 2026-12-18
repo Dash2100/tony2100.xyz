@@ -1,0 +1,39 @@
+/* One scrollbar across the site: same shape on every OS, in both themes. */
+@supports selector(::-webkit-scrollbar) {
+    *::-webkit-scrollbar {
+        width: 10px;
+        height: 10px;
+    }
+
+    *::-webkit-scrollbar-track,
+    *::-webkit-scrollbar-corner {
+        background: transparent;
+    }
+
+    *::-webkit-scrollbar-thumb {
+        border: 2.5px solid transparent;
+        border-radius: 999px;
+        background: color-mix(in srgb, var(--ink, #4E5969) 32%, transparent) padding-box;
+    }
+
+    *::-webkit-scrollbar-thumb:hover {
+        background: color-mix(in srgb, var(--ink, #4E5969) 54%, transparent) padding-box;
+    }
+
+    /* code blocks stay dark in both themes */
+    pre::-webkit-scrollbar-thumb {
+        background: rgba(230, 237, 243, 0.28) padding-box;
+    }
+
+    pre::-webkit-scrollbar-thumb:hover {
+        background: rgba(230, 237, 243, 0.46) padding-box;
+    }
+}
+
+/* Firefox has no pseudo-elements for this: the closest match is a thin bar. */
+@supports not selector(::-webkit-scrollbar) {
+    * {
+        scrollbar-width: thin;
+        scrollbar-color: color-mix(in srgb, var(--ink, #4E5969) 32%, transparent) transparent;
+    }
+}

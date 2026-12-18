@@ -145,6 +145,8 @@ Build command 填 `npm run build`，Deploy command 用預設的 `npx wrangler de
   按「重新渲染全部內容」，所有文章的 HTML 會用新渲染器重新產生。
 - **資料表變更**：在 `db/migrations/` 新增 `000X_xxx.sql`，再 `npm run db:migrate:local` /
   `npm run db:migrate:remote`。
+- **投票**：票數存在 D1 的 `poll_votes`，以「投票 ID＋IP」的雜湊去重（不存原始 IP），瀏覽器也會記住已投過，
+  投票後無法更改。可用 `wrangler secret put POLL_SALT` 設定自己的雜湊鹽值（`apps/web`）。
 
 ## 指令一覽
 

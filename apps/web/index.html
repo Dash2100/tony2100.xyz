@@ -12,6 +12,8 @@
     <meta name="robots" content="index, follow">
     <link rel="canonical" href="https://blog.tony2100.xyz/">
     <meta name="theme-color" content="#EDF5FA">
+    <!-- apply the saved theme before first paint so dark mode never flashes -->
+    <script>try{var t=localStorage.getItem('blog-theme');if(t==='dark'||(!t&&matchMedia('(prefers-color-scheme: dark)').matches))document.documentElement.classList.add('dark')}catch(e){}</script>
     <link rel="icon" type="image/png" href="/imgs/profile.png">
     <link rel="alternate" type="application/rss+xml" title="Tony2100's Life Log" href="/rss.xml">
 
